@@ -27,6 +27,7 @@ deploy: inventory
 
 check: inventory
 	bash scripts/check.sh
+	cd ansible && ansible-playbook verify.yml
 
 destroy:
 	@umask 077 && $(TF) destroy

@@ -1,0 +1,75 @@
+---
+- name: Проверить установку Nextcloud
+  hosts: nextcloud
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Проверить файлы приложения
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        get_checksum: false
+      loop:
+        - /var/www/nextcloud/occ
+        - /var/www/nextcloud/config/config.php
+      register: app_file
+      failed_when: not app_file.stat.isreg | default(false)
+
+    - name: Прочитать фактический каталог данных
+      become_user: www-data
+      ansible.builtin.command:
+        chdir: /var/www/nextcloud
+        argv: [php, occ, config:system:get, datadirectory]
+      register: data_dir
+      changed_when: false
+
+    - name: Проверить каталог данных и его владельца
+      ansible.builtin.stat:
+        path: /var/www/nextcloud-data
+      register: data_path
+
+    - name: Проверить ссылку на конфигурацию сайта
+      ansible.builtin.stat:
+        path: /etc/apache2/sites-enabled/nextcloud.conf
+      register: site
+      failed_when: site.stat.lnk_source | default('') != '/etc/apache2/sites-available/nextcloud.conf'
+
+    - name: Проверить отключение стандартного сайта
+      ansible.builtin.stat:
+        path: /etc/apache2/sites-enabled/000-default.conf
+      register: default_site
+      failed_when: default_site.stat.exists
+
+    - name: Проверить версию PostgreSQL и учётную запись в таблицах Nextcloud
+      become_user: postgres
+      community.postgresql.postgresql_query:
+        login_db: nextcloud
+        query: >-
+          SELECT current_setting('server_version_num')::integer / 10000 AS major,
+                 EXISTS (SELECT 1 FROM oc_users WHERE uid = 'admin') AS has_admin,
+                 to_regclass('public.oc_filecache') IS NOT NULL AS has_files
+      register: database
+      changed_when: false
+
+    - name: Проверить работу Nextcloud через Apache и PHP
+      ansible.builtin.uri:
+        url: http://127.0.0.1/status.php
+        headers:
+          Host: "{{ nc_domain }}"
+        use_proxy: false
+        follow_redirects: none
+      register: status
+
+    - name: Подтвердить готовность базы и приложения
+      ansible.builtin.assert:
+        that:
+          - data_dir.stdout == '/var/www/nextcloud-data'
+          - data_path.stat.isdir
+          - data_path.stat.pw_name == 'www-data'
+          - database.query_result[0].major == 16
+          - database.query_result[0].has_admin
+          - database.query_result[0].has_files
+          - status.json.installed
+          - status.json.versionstring == '30.0.17'
+          - not status.json.maintenance
+          - not status.json.needsDbUpgrade
+        success_msg: PostgreSQL 16 и Nextcloud 30.0.17 готовы к работе.

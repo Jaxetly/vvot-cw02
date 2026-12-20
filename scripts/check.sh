@@ -8,8 +8,11 @@ zone=${domain#files.}
 yc dns zone list-records "${zone%%.*}" | grep -F "$domain." | grep -w A | grep -F "$ip"
 resolved=$(dig +short "$domain" A)
 printf 'DNS %s → %s\n' "$domain" "$resolved"
-if [[ "$resolved" != "$ip" ]]; then
-    echo "Ожидается адрес ВМ $ip. Проверьте DNS и срок жизни кэша." >&2
+# dig и приложения на macOS могут использовать разные кэши.
+client_ip=$(python3 -c 'import socket, sys; print(socket.gethostbyname(sys.argv[1]))' "$domain")
+if [[ "$resolved" != "$ip" || "$client_ip" != "$ip" ]]; then
+    echo "Ожидается $ip, dig вернул $resolved, система вернула $client_ip." >&2
+    echo "Проверьте DNS и повторите проверку после обновления кэша." >&2
     exit 1
 fi
 

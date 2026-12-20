@@ -1,0 +1,44 @@
+---
+- name: Развернуть Nextcloud на Ubuntu 24.04
+  hosts: nextcloud
+  become: true
+  gather_facts: false
+  vars:
+    nc_version: "30.0.17"
+    nc_sha256: "afa55728ed0a17257803d36373551f0fe429dd14abea410a24626e6ca424231b"
+    nc_root: /var/www/nextcloud
+    nc_data: /var/www/nextcloud-data
+    nc_db_user: nextcloud
+    nc_db_password: "{{ lookup('ansible.builtin.env', 'NC_DB_PASSWORD') }}"
+    nc_admin_password: "{{ lookup('ansible.builtin.env', 'NC_ADMIN_PASSWORD') }}"
+
+  pre_tasks:
+    - name: Проверить параметры установки
+      ansible.builtin.assert:
+        that:
+          - groups['nextcloud'] | length == 1
+          - nc_domain | length > 0
+          - nc_db_password | length > 0
+          - nc_admin_password | length > 0
+          - nc_db_password != nc_admin_password
+        fail_msg: Проверьте inventory и задайте разные NC_DB_PASSWORD и NC_ADMIN_PASSWORD.
+        quiet: true
+      no_log: true
+
+    - name: Дождаться SSH
+      ansible.builtin.wait_for_connection:
+        timeout: 240
+
+    - name: Дождаться завершения cloud-init
+      ansible.builtin.wait_for:
+        path: /var/lib/cloud/instance/boot-finished
+        timeout: 240
+
+  tasks:
+    - ansible.builtin.import_tasks: tasks/packages.yml
+    - ansible.builtin.import_tasks: tasks/postgresql.yml
+    - ansible.builtin.import_tasks: tasks/nextcloud.yml
+    - ansible.builtin.import_tasks: tasks/apache.yml
+
+  handlers:
+    - ansible.builtin.import_tasks: handlers/main.yml

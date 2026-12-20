@@ -1,0 +1,24 @@
+---
+- name: Запустить кластер PostgreSQL 16
+  ansible.builtin.service:
+    name: postgresql@16-main
+    state: started
+    enabled: true
+
+- name: Создать роль приложения без административных прав
+  become_user: postgres
+  community.postgresql.postgresql_user:
+    name: "{{ nc_db_user }}"
+    password: "{{ nc_db_password }}"
+    no_password_changes: true
+    role_attr_flags: LOGIN,NOSUPERUSER,NOCREATEDB,NOCREATEROLE
+    state: present
+  no_log: true
+
+- name: Создать базу nextcloud
+  become_user: postgres
+  community.postgresql.postgresql_db:
+    name: nextcloud
+    owner: "{{ nc_db_user }}"
+    encoding: UTF8
+    state: present

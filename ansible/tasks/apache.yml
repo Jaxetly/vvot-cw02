@@ -1,0 +1,43 @@
+---
+- name: Включить модули Apache для Nextcloud
+  community.general.apache2_module:
+    name: "{{ item }}"
+    state: present
+  loop: [rewrite, headers, env, dir, mime]
+  notify: Перезагрузить Apache
+
+- name: Настроить PHP для обработки файлов
+  ansible.builtin.copy:
+    dest: /etc/php/8.3/apache2/conf.d/99-nextcloud.ini
+    mode: "0644"
+    content: |
+      memory_limit = 512M
+      upload_max_filesize = 128M
+      post_max_size = 132M
+  notify: Перезагрузить Apache
+
+- name: Настроить виртуальный хост Nextcloud
+  ansible.builtin.template:
+    src: nextcloud.conf.j2
+    dest: /etc/apache2/sites-available/nextcloud.conf
+    mode: "0644"
+  notify: Перезагрузить Apache
+
+- name: Включить Nextcloud
+  ansible.builtin.file:
+    src: /etc/apache2/sites-available/nextcloud.conf
+    dest: /etc/apache2/sites-enabled/nextcloud.conf
+    state: link
+  notify: Перезагрузить Apache
+
+- name: Убрать ссылку на стандартный сайт
+  ansible.builtin.file:
+    path: /etc/apache2/sites-enabled/000-default.conf
+    state: absent
+  notify: Перезагрузить Apache
+
+- name: Запустить Apache
+  ansible.builtin.service:
+    name: apache2
+    state: started
+    enabled: true

@@ -1,0 +1,27 @@
+---
+- name: Установить ACL, PostgreSQL, Apache и PHP из репозиториев Ubuntu
+  ansible.builtin.apt:
+    name:
+      - acl
+      - bzip2
+      - ca-certificates
+      - postgresql-16
+      - python3-psycopg2
+      - apache2
+      - libapache2-mod-php8.3
+      - php8.3-cli
+      - php8.3-common
+      - php8.3-bcmath
+      - php8.3-curl
+      - php8.3-gd
+      - php8.3-intl
+      - php8.3-mbstring
+      - php8.3-pgsql
+      - php8.3-xml
+      - php8.3-zip
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+    lock_timeout: 180
+    # Службы запускаются отдельными задачами после настройки.
+    policy_rc_d: 101

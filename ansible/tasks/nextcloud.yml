@@ -1,0 +1,81 @@
+---
+- name: Проверить наличие конфигурации Nextcloud
+  ansible.builtin.stat:
+    path: "{{ nc_root }}/config/config.php"
+    get_checksum: false
+  register: nc_config
+
+- name: Установить Nextcloud на чистую машину
+  when: not nc_config.stat.exists
+  block:
+    - name: Скачать официальный архив и проверить SHA-256
+      ansible.builtin.get_url:
+        url: "https://download.nextcloud.com/server/releases/nextcloud-{{ nc_version }}.tar.bz2"
+        dest: "/var/cache/nextcloud-{{ nc_version }}.tar.bz2"
+        checksum: "sha256:{{ nc_sha256 }}"
+        mode: "0644"
+        timeout: 90
+      retries: 3
+      delay: 5
+
+    - name: Распаковать Nextcloud с правами веб-сервера
+      ansible.builtin.unarchive:
+        src: "/var/cache/nextcloud-{{ nc_version }}.tar.bz2"
+        remote_src: true
+        dest: /var/www
+        owner: www-data
+        group: www-data
+
+    - name: Подготовить каталог данных вне DocumentRoot
+      ansible.builtin.file:
+        path: "{{ nc_data }}"
+        state: directory
+        owner: www-data
+        group: www-data
+        mode: "0750"
+
+    - name: Создать таблицы Nextcloud и администратора через occ
+      become_user: www-data
+      ansible.builtin.command:
+        chdir: "{{ nc_root }}"
+        creates: "{{ nc_root }}/config/config.php"
+        argv:
+          - php
+          - occ
+          - maintenance:install
+          - --database
+          - pgsql
+          - --database-host
+          - 127.0.0.1
+          - --database-name
+          - nextcloud
+          - --database-user
+          - "{{ nc_db_user }}"
+          - "--database-pass={{ nc_db_password }}"
+          - --admin-user
+          - admin
+          - "--admin-pass={{ nc_admin_password }}"
+          - --data-dir
+          - "{{ nc_data }}"
+        expand_argument_vars: false
+      no_log: true
+
+- name: Прочитать доверенные адреса Nextcloud
+  become_user: www-data
+  ansible.builtin.command:
+    chdir: "{{ nc_root }}"
+    argv: [php, occ, config:system:get, trusted_domains]
+  register: trusted
+  changed_when: false
+
+- name: Указать публичный IP и домен в trusted_domains
+  become_user: www-data
+  ansible.builtin.command:
+    chdir: "{{ nc_root }}"
+    argv: [php, occ, config:system:set, trusted_domains, "{{ index }}", "--value={{ item }}"]
+  loop:
+    - "{{ ansible_host }}"
+    - "{{ nc_domain }}"
+  loop_control:
+    index_var: index
+  when: (trusted.stdout_lines[index] | default('')) != item

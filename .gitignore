@@ -1,0 +1,17 @@
+.DS_Store
+.venv/
+.env*
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+authorized_key.json
+.terraform/
+terraform.tfstate*
+*.tfplan
+*.tfvars
+*.tfvars.json
+crash*.log
+ansible/inventory.ini
+*.retry
+__pycache__/

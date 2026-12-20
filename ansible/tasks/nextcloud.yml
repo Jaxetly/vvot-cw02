@@ -74,7 +74,7 @@
     chdir: "{{ nc_root }}"
     argv: [php, occ, config:system:set, trusted_domains, "{{ index }}", "--value={{ item }}"]
   loop:
-    - "{{ ansible_host }}"
+    - "{{ inventory_hostname }}"
     - "{{ nc_domain }}"
   loop_control:
     index_var: index

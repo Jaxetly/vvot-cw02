@@ -1,6 +1,6 @@
 <VirtualHost *:80>
     ServerName {{ nc_domain }}
-    ServerAlias {{ ansible_host }}
+    ServerAlias {{ inventory_hostname }}
     DocumentRoot {{ nc_root }}
 
     <Directory "{{ nc_root }}/">
